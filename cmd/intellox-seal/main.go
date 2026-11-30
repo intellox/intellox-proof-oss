@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command intellox-seal provides bounded ML-DSA-65 signing and verification
 // over JSON stdin/stdout for the private Python proof core.
 package main

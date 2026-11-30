@@ -1,81 +1,150 @@
 # Intellox Proof OSS
 
-Offline, deterministic verification tools for Intellox `.ixproof` evidence bundles. This single Go module provides:
+Offline, deterministic verification and read-only staging diagnostics for
+Intellox Proof evidence bundles. This single Go module provides three static
+command-line tools:
 
-- `intellox-verify`: validates strict receipt schemas, RFC 8785/JCS hashes, ledger continuity, Ed25519 signatures, checkpoint Merkle roots, and transparency-tile inclusion proofs. It also accepts the versioned hybrid ML-DSA-65 + Ed25519 seal extension.
-- `intellox-probe`: guarded, read-only `rag`, `decision`, and `report` diagnostics with strict JSON scorecards and deterministic, self-contained HTML reports.
-- `intellox-seal`: the static ML-DSA-65 signing/verification helper used by the private Python core through a narrow JSON stdin/stdout interface. It is not invoked by offline verification.
+- **`intellox-verify`** validates strict receipt schemas, RFC 8785/JCS hashes,
+  ledger continuity, Ed25519 signatures, checkpoint Merkle roots, and
+  transparency-tile inclusion proofs. It also verifies the versioned hybrid
+  ML-DSA-65 + Ed25519 seal extension without network access.
+- **`intellox-probe`** performs guarded, read-only `rag` and `decision`
+  diagnostics and renders deterministic, self-contained JSON/HTML scorecards
+  with `report`. It has no telemetry, analytics, or update checks.
+- **`intellox-seal`** is the local ML-DSA-65 signing/verification helper used by
+  the private Python core through a narrow strict-JSON stdin/stdout interface.
+  It is not invoked by offline verification.
 
-The canonical receipt and bundle types live in `pkg/schema`; both commands and `pkg/verifier` use those same types.
+The canonical receipt and bundle types live in `pkg/schema`; the commands and
+`pkg/verifier` use those same types.
 
-## Build
+## Quickstart
 
-Go 1.27.4 is pinned by the `toolchain` directive.
+Go **1.27.4** is pinned by the `toolchain` directive and all Make targets.
 
 ```sh
-make build
-make check
+make build       # bin/intellox-{verify,probe,seal}
+make check       # formatting, JSON import guard, vet, and unit tests
 ```
 
-Binaries are written to `bin/`. Builds set `CGO_ENABLED=0`; the verifier retains its single non-stdlib dependency, `github.com/klauspost/compress/zstd`. Probe-only protocol dependencies are listed in [the probe guide](docs/intellox-probe.md).
-
-## Verify a bundle
+Verify a bundle, optionally pinning a trusted Ed25519 SubjectPublicKeyInfo PEM:
 
 ```sh
 bin/intellox-verify evidence.ixproof
 bin/intellox-verify --pubkey trusted-ed25519.pem evidence.ixproof
 ```
 
-The optional key is a trusted Ed25519 SubjectPublicKeyInfo PEM pin. Verification never follows checkpoint anchor URIs and never makes network requests.
+Run synthetic decision diagnostics, then render the scorecard offline:
 
-### Hybrid seal extension
+```sh
+bin/intellox-probe decision --logs ./synthetic-decisions.jsonl --regime all
+bin/intellox-probe report --input ./probe-out/scorecard.json --out-dir ./rendered
+```
 
-Ed25519 bundles use `algorithm: "Ed25519"` and checkpoint `seal_kind: "ed25519"`; pre-migration bundles with no `seal_kind` remain accepted. A hybrid bundle uses `algorithm: "ML-DSA-65+Ed25519"` in `pubkey.json`, checkpoint `seal_kind: "hybrid-mldsa65"`, adds the base64 raw `mldsa65_public_key`, and carries `mldsa65_signature` on the certificate, manifest, every ledger entry, and the checkpoint. Ed25519 and ML-DSA-65 signatures cover the same canonical signing bytes as their respective original signatures; both must verify. Optional hybrid members are omitted entirely from Ed25519-only bundles. The Go interoperability test builds real Python-core legacy and hybrid bundles and checks clean and one-bit-tampered exit codes.
+For RAG staging diagnostics, provide target endpoints and credentials through
+the named environment variables:
 
-The command emits one JSON result, including the `disclaimer` field, and returns:
+```sh
+export PG_STAGING_DSN='postgres://USER:PASSWORD@127.0.0.1:5432/staging?sslmode=require'
+export REDIS_STAGING_URL='redis://127.0.0.1:6379/0'
+bin/intellox-probe rag \
+  --qdrant-url http://127.0.0.1:6333 \
+  --pg-dsn-env PG_STAGING_DSN --pg-schema public \
+  --milvus-url http://127.0.0.1:19530 \
+  --redis-url-env REDIS_STAGING_URL \
+  --out-dir ./probe-out
+```
 
-- `0`: `verified`
-- `1`: `tampered` (parseable evidence failed an integrity or authenticity check)
-- `2`: `schema_error` (unsafe archive, malformed JSON, unknown/duplicate fields, or invalid schema)
+See **[docs/intellox-probe.md](docs/intellox-probe.md)** for target guards,
+threshold mappings, annex-bound citations, variance fixtures, ACL manifests,
+output schemas, and Docker-backed integration tests. Run that suite explicitly
+with `make test-probe-integration`.
 
-## Python sealing helper
-
-Build `bin/intellox-seal` with `make build` (or `CGO_ENABLED=0 go build ./cmd/intellox-seal`). It accepts exactly one strict JSON request on stdin and emits one JSON response on stdout:
+Use the sealing helper with exactly one base64 strict-JSON request on stdin:
 
 ```sh
 printf '%s' '{"message":"PGJhc2U2NCBtZXNzYWdlPg==","seed":"<32-byte seed as base64>"}' | bin/intellox-seal sign
 printf '%s' '{"message":"PGJhc2U2NCBtZXNzYWdlPg==","public_key":"<raw key as base64>","signature":"<base64>"}' | bin/intellox-seal verify
 ```
 
-`sign` returns the raw ML-DSA-65 public key and a deterministic FIPS 204 signature; the same seed reproduces both. `verify` returns `{"valid":true}` or `{"valid":false}`. Requests use standard base64, duplicate/unknown JSON members fail closed, malformed requests exit 2, and no command reads the network or filesystem. The helper adds no dependency beyond the Go standard library.
+`sign` deterministically derives the ML-DSA-65 key and FIPS 204 signature from
+the supplied development seed. `verify` returns `{"valid":true}` or
+`{"valid":false}`; a well-formed false result is still a successful invocation.
+The helper performs no network or filesystem reads.
 
-## Probe staging diagnostics
+## Exit codes
+
+| Code | `intellox-verify` | `intellox-probe` | `intellox-seal` |
+| --- | --- | --- | --- |
+| **0** | `verified` | Completed with zero CRITICAL findings (other severities may remain) | Request completed, including a well-formed `valid:false` result |
+| **1** | `tampered`: parseable evidence failed integrity or authenticity checks | Configuration, guard, input-schema, target, or runtime error | Not used |
+| **2** | `schema_error`: unsafe archive, malformed/duplicate/unknown JSON, or invalid schema | Completed with at least one CRITICAL finding | Invalid usage, malformed request, or processing/output error |
+
+`intellox-probe report` preserves the input scorecard's exit status.
+
+## Reproducible release artifacts
 
 ```sh
-export PG_STAGING_DSN='postgres://USER:PASSWORD@127.0.0.1:5432/staging'
-export REDIS_STAGING_URL='redis://127.0.0.1:6379/0'
-bin/intellox-probe rag --qdrant-url http://127.0.0.1:6333 --pg-dsn-env PG_STAGING_DSN --milvus-url http://127.0.0.1:19530 --redis-url-env REDIS_STAGING_URL
-bin/intellox-probe decision --logs ./synthetic-decisions.jsonl --regime all
-bin/intellox-probe report --input ./probe-out/scorecard.json --out-dir ./rendered
+make release     # bin/dist/<platform>/ binaries for verify and probe
+make checksums   # release binaries plus sorted, SHA-256 SHA256SUMS
+make sbom        # deterministic CycloneDX 1.5 sbom.json
 ```
 
-The RFC1918/loopback guard runs before socket activity; public IP literals require the explicit override and DNS is disabled. Qdrant, pgvector, Milvus, and Redis checks use metadata and read-only calls only. Decision logs are streamed without persisting raw values. Reports use inline CSS with no JavaScript or remote assets.
+Platforms are `darwin-arm64`, `darwin-amd64`, `linux-amd64`, `linux-arm64`, and
+`windows-amd64`; Windows executables use `.exe`. Release builds use the pinned
+Go toolchain, `-trimpath`, `GOFLAGS=-buildvcs=false`, and no VCS metadata.
+`SHA256SUMS` contains sorted `sha256sum` records for every file under
+`bin/dist/`.
 
-See [the complete probe guide](docs/intellox-probe.md) for threshold mappings, binding statutory citations, variance fixtures, ACL manifests, output schemas, and integration tests. Run `make test-probe-integration` for the Docker-backed Qdrant/PostgreSQL 16/Redis/Milvus suite, including zero-write and PII-scan assertions.
+The SBOM generator is the maintained `cyclonedx-gomod` command around the
+`cyclonedx-go` library (the library root is not itself executable). It is pinned
+to **v1.12.0** with Go's native `tool` directive in `go.mod`; `go run` resolves
+that version without a floating `@latest`. A native tool directive is used
+instead of a `tools.go` import, and no shipped package imports the generator,
+so it cannot be linked into release binaries. Serial numbers and timestamps are
+omitted to make `sbom.json` stable.
+
+## Four hard guarantees
+
+1. **Strict JSON v2:** `encoding/json` v1 is banned module-wide. Typed JSON uses
+   `encoding/json/v2` with `json.RejectUnknownMembers(true)`; duplicate names,
+   unknown members, invalid UTF-8, and trailing values fail closed.
+2. **Static, CGO-free builds:** all build, test, release, and SBOM targets set
+   `CGO_ENABLED=0`; release executables are static pure-Go binaries.
+3. **No FIPS mode:** `GOFIPS140` is explicitly unset by Make targets. The FIPS
+   module disables `crypto/mldsa`; hybrid verification always uses Go's default
+   cryptographic module.
+4. **Annex-bound citations:** probe findings emit only annex-v2-approved
+   citations, with paragraph-level pins where required. Regimes without an
+   annex citation return empty `statute_refs` rather than invented authority.
 
 ## Security invariants
 
-- **Read-only probe:** probes use read-only transactions, metadata requests, and read-only RPCs; integration tests assert zero write-counter deltas.
-- **Zero telemetry:** verification and report rendering are fully offline; probe networking is restricted to explicitly admitted staging targets, with no DNS, analytics, or update calls.
-- **Zero PII persistence:** canonical evidence is checked for direct identifiers, and these tools do not persist PII.
-- **Strict decoding:** duplicate names and unknown object members fail closed.
-- **Bounded archives:** only the seven signed, flat tar.zst members are accepted, with per-member size limits and no disk extraction.
-- **Default Go cryptography:** hybrid ML-DSA-65 + Ed25519 verification uses Go's standard cryptographic implementation.
+- **Read-only probe:** probes use read-only transactions, metadata requests,
+  and read-only RPCs; integration tests assert zero write-counter deltas.
+- **Zero telemetry:** verification and report rendering are fully offline;
+  probe networking is restricted to explicitly admitted staging targets, with
+  no DNS, analytics, or update calls.
+- **Zero PII persistence:** canonical evidence is checked for direct
+  identifiers, and these tools do not persist raw decision records or target
+  credentials.
+- **Bounded archives:** only the seven signed, flat tar.zst members are
+  accepted, with per-member size limits and no disk extraction.
+- **Default Go cryptography:** hybrid ML-DSA-65 + Ed25519 verification uses Go's
+  standard cryptographic implementation.
 
-## Legal disclaimer
+Report vulnerabilities through **[SECURITY.md](SECURITY.md)**.
 
-Intellox Proof provides technical evidence, not legal advice, and does not create an attorney-client relationship. Consult a qualified attorney licensed in your jurisdiction.
+## Legal disclaimer (UPL)
 
-## License
+This scorecard reflects deterministic technical configuration checks and does
+not constitute legal advice or regulatory certification. Intellox Proof
+provides technical evidence, not legal advice, and does not create an
+attorney-client relationship. Consult a qualified attorney licensed in your
+jurisdiction. No probe result or verification status is a substitute for legal
+review or a regulator's determination.
 
-Apache License 2.0. See [LICENSE](LICENSE).
+## License and notices
+
+Apache License 2.0. Copyright 2026 Intellox Private Limited. See
+[LICENSE](LICENSE) and [NOTICE](NOTICE).

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package probe implements the read-only probe command surface and target guard.
 package probe
 

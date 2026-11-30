@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package verifier performs bounded, fully offline Intellox evidence verification.
 package verifier
 

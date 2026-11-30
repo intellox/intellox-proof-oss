@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package probe
 
 // These are the only citations admitted into a scorecard. The binding annex

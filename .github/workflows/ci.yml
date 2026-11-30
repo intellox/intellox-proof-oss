@@ -1,0 +1,98 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CGO_ENABLED: "0"
+  GOFLAGS: "-buildvcs=false"
+
+jobs:
+  check:
+    name: Format, vet, test, and supply-chain artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Read pinned Go toolchain
+        id: toolchain
+        shell: bash
+        run: |
+          version="$(awk '$1 == "toolchain" && $2 ~ /^go[0-9]/ { sub(/^go/, "", $2); print $2 }' go.mod)"
+          if [ -z "$version" ]; then
+            echo "go.mod toolchain directive is missing" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go from go.mod toolchain
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.toolchain.outputs.version }}
+          cache: true
+
+      - name: Check gofmt diff
+        run: make fmt-check
+
+      - name: Check banned JSON imports
+        run: make lint-json
+
+      - name: Run go vet
+        run: make vet
+
+      - name: Run unit tests
+        run: make test
+
+      - name: Build all release platforms
+        run: make release
+
+      - name: Generate and verify sorted SHA-256 checksums
+        run: |
+          make checksums
+          sha256sum -c SHA256SUMS
+
+      - name: Generate CycloneDX 1.5 SBOM
+        run: make sbom
+
+      - name: Check committed generated artifacts are current
+        run: git diff --exit-code -- sbom.json SHA256SUMS
+
+  probe-integration:
+    name: Read-only probe integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Read pinned Go toolchain
+        id: toolchain
+        shell: bash
+        run: |
+          version="$(awk '$1 == "toolchain" && $2 ~ /^go[0-9]/ { sub(/^go/, "", $2); print $2 }' go.mod)"
+          if [ -z "$version" ]; then
+            echo "go.mod toolchain directive is missing" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go from go.mod toolchain
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.toolchain.outputs.version }}
+          cache: true
+
+      # The explicitly tagged test starts and removes this exact Compose stack:
+      # qdrant/qdrant, pgvector/pgvector:pg16, redis/redis-stack-server, and
+      # milvusdb/milvus standalone with its etcd and MinIO dependencies. It
+      # chooses free loopback ports, seeds fixtures, and checks zero writes.
+      - name: Validate probe service definitions
+        run: docker compose -f tests/probe-compose.yml config --quiet
+
+      - name: Run Qdrant, PostgreSQL/pgvector, Redis Stack, and Milvus integration
+        run: make test-probe-integration

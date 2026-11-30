@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package schema defines the canonical Intellox proof receipt and bundle formats.
 package schema
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package probe implements read-only staging diagnostics and deterministic
 // scorecard rendering. Network destinations are admitted before any socket is
 // opened, and raw decision-log values are never persisted.
