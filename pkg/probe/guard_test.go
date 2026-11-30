@@ -40,35 +40,27 @@ func TestRFC1918AndLoopbackGuard(t *testing.T) {
 func TestRejectedTargetDoesNotCreateOutputDirectory(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "must-not-exist")
 	var stdout bytes.Buffer
-	exitCode := probe.Run([]string{"rag", "--out-dir", output, "8.8.8.8"}, &stdout)
-	if exitCode != probe.ExitUsage {
-		t.Fatalf("got exit %d, want %d: %s", exitCode, probe.ExitUsage, stdout.String())
+	exitCode := probe.Run([]string{"rag", "--out-dir", output, "--qdrant-url", "http://8.8.8.8:6333"}, &stdout)
+	if exitCode != probe.ExitError {
+		t.Fatalf("got exit %d, want %d: %s", exitCode, probe.ExitError, stdout.String())
 	}
-	if !strings.Contains(stdout.String(), `"code":"TARGET_REJECTED"`) {
-		t.Fatalf("missing structured rejection: %s", stdout.String())
+	if !strings.Contains(stdout.String(), "outside RFC1918/loopback") {
+		t.Fatalf("missing guard rejection: %s", stdout.String())
 	}
 	if _, err := os.Stat(output); !os.IsNotExist(err) {
 		t.Fatalf("rejected probe created output directory: %v", err)
 	}
 }
 
-func TestSubcommandsReturnNotImplementedWithoutWriting(t *testing.T) {
-	for _, command := range []string{"rag", "decision", "report"} {
-		t.Run(command, func(t *testing.T) {
-			output := filepath.Join(t.TempDir(), "must-not-exist")
-			var stdout bytes.Buffer
-			exitCode := probe.Run([]string{command, "--out-dir", output, "--format", "json", "--timeout-ms", "1", "127.0.0.1"}, &stdout)
-			if exitCode != probe.ExitNotImplemented {
-				t.Fatalf("got exit %d: %s", exitCode, stdout.String())
-			}
-			for _, expected := range []string{`"status":"not_implemented"`, `"outbound":false`, `"read_only":true`, `"disclaimer"`} {
-				if !strings.Contains(stdout.String(), expected) {
-					t.Errorf("output lacks %s: %s", expected, stdout.String())
-				}
-			}
-			if _, err := os.Stat(output); !os.IsNotExist(err) {
-				t.Fatalf("skeleton created output directory: %v", err)
-			}
-		})
+func TestConfigurationErrorsExitOne(t *testing.T) {
+	for _, args := range [][]string{
+		{}, {"unknown"}, {"rag"}, {"decision"}, {"report"},
+		{"decision", "--logs", "records.parquet"},
+		{"rag", "--qdrant-url", "http://127.0.0.1:6333", "--format", "xml"},
+	} {
+		var stdout bytes.Buffer
+		if code := probe.Run(args, &stdout); code != probe.ExitError {
+			t.Errorf("Run(%v) exit %d, want 1: %s", args, code, stdout.String())
+		}
 	}
 }
