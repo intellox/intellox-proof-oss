@@ -30,7 +30,7 @@ The optional key is a trusted Ed25519 SubjectPublicKeyInfo PEM pin. Verification
 
 ### Hybrid seal extension
 
-Current Python bundles remain unchanged and use `algorithm: "Ed25519"`. A hybrid bundle uses `algorithm: "ML-DSA-65+Ed25519"` in `pubkey.json`, adds the base64 raw `mldsa65_public_key`, and carries `mldsa65_signature` on the certificate, manifest, every ledger entry, and the checkpoint. Ed25519 and ML-DSA-65 signatures cover the same canonical signing bytes as their respective original signatures; both must verify. Optional hybrid members are omitted entirely from Ed25519-only bundles.
+Ed25519 bundles use `algorithm: "Ed25519"` and checkpoint `seal_kind: "ed25519"`; pre-migration bundles with no `seal_kind` remain accepted. A hybrid bundle uses `algorithm: "ML-DSA-65+Ed25519"` in `pubkey.json`, checkpoint `seal_kind: "hybrid-mldsa65"`, adds the base64 raw `mldsa65_public_key`, and carries `mldsa65_signature` on the certificate, manifest, every ledger entry, and the checkpoint. Ed25519 and ML-DSA-65 signatures cover the same canonical signing bytes as their respective original signatures; both must verify. Optional hybrid members are omitted entirely from Ed25519-only bundles. The Go interoperability test builds real Python-core legacy and hybrid bundles and checks clean and one-bit-tampered exit codes.
 
 The command emits one JSON result, including the `disclaimer` field, and returns:
 

@@ -13,6 +13,7 @@ import (
 )
 
 const pythonFixtureGenerator = `
+import base64
 import hashlib
 import io
 import json
@@ -31,6 +32,7 @@ from cli.intellox_verify.bundle import EVIDENCE_FILES, read_bundle, export_evide
 from cli.intellox_verify.verify import verify_bundle
 from core.crypto import canonicalize_text
 from core.crypto.signing import LocalPemSigner
+from core.crypto.sealing import HybridCheckpointSealer
 from core.ledger import GENESIS_HASH, LocalAnchor
 from core.ledger.checkpoint import make_checkpoint
 from core.ledger.models import build_entry
@@ -97,6 +99,47 @@ manifest["unknown_field"] = "fail-closed"
 schema_members["manifest.json"] = json.dumps(manifest, separators=(",", ":")).encode()
 write_bundle(output / "bad-schema.ixproof", schema_members)
 
+# Exercise the real Python hybrid sealer through the static Go helper.
+hybrid_signer = HybridCheckpointSealer.generate("go-python-hybrid-interop")
+hybrid_events = []
+previous = GENESIS_HASH
+for index in range(3):
+    event = build_entry(
+        hybrid_signer,
+        {"kind": "GO_PYTHON_HYBRID_INTEROP", "sequence": index + 1},
+        "tenant-interop",
+        index + 1,
+        previous,
+        event_id="hybrid-event-" + str(index + 1),
+        created_at=started + timedelta(seconds=index + 10),
+    )
+    hybrid_events.append(event)
+    previous = event.entry_hash
+hybrid_checkpoint = make_checkpoint(
+    hybrid_events, hybrid_signer, anchor, created_at=started + timedelta(seconds=13)
+)
+hybrid_clean = output / "hybrid-clean.ixproof"
+export_evidence_bundle(
+    hybrid_clean,
+    hybrid_events,
+    hybrid_checkpoint,
+    hybrid_signer,
+    "DENY > ESCALATE > ALLOW\n",
+    {"kind": "GO_PYTHON_HYBRID_INTEROP", "event_count": len(hybrid_events)},
+)
+assert verify_bundle(hybrid_clean).status == "verified"
+hybrid_members = read_bundle(hybrid_clean)
+hybrid_checkpoint_json = json.loads(hybrid_members["checkpoint.json"])
+hybrid_signature = bytearray(
+    base64.b64decode(hybrid_checkpoint_json["mldsa65_signature"], validate=True)
+)
+hybrid_signature[0] ^= 1
+hybrid_checkpoint_json["mldsa65_signature"] = base64.b64encode(hybrid_signature).decode()
+hybrid_members["checkpoint.json"] = json.dumps(
+    hybrid_checkpoint_json, separators=(",", ":")
+).encode()
+write_bundle(output / "hybrid-tampered.ixproof", hybrid_members)
+
 rfc_sample = r'''
 {
   "numbers": [333333333.33333329, 1E30, 4.50,
@@ -146,16 +189,22 @@ func TestPythonCoreInterop(t *testing.T) {
 
 	temporary := t.TempDir()
 	binary := filepath.Join(temporary, "intellox-verify")
-	build := exec.Command("go", "build", "-o", binary, "./cmd/intellox-verify")
-	build.Dir = root
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build verifier: %v\n%s", err, output)
+	sealer := filepath.Join(temporary, "intellox-seal")
+	for command, destination := range map[string]string{
+		"./cmd/intellox-verify": binary,
+		"./cmd/intellox-seal":   sealer,
+	} {
+		build := exec.Command("go", "build", "-o", destination, command)
+		build.Dir = root
+		build.Env = append(os.Environ(), "CGO_ENABLED=0")
+		if output, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("build %s: %v\n%s", command, err, output)
+		}
 	}
 
 	generate := exec.Command(python, "-c", pythonFixtureGenerator, source, temporary)
 	generate.Dir = temporary
-	generate.Env = append(os.Environ(), "PYTHONDONTWRITEBYTECODE=1")
+	generate.Env = append(os.Environ(), "PYTHONDONTWRITEBYTECODE=1", "INTELLOX_SEAL_BIN="+sealer)
 	if output, err := generate.CombinedOutput(); err != nil {
 		t.Fatalf("generate Python fixtures: %v\n%s", err, output)
 	}
@@ -177,7 +226,10 @@ func TestPythonCoreInterop(t *testing.T) {
 			}
 			actual = exitError.ExitCode()
 		}
-		expected := map[string]int{"clean": 0, "pinned": 0, "tampered": 1, "bad-schema": 2}[name]
+		expected := map[string]int{
+			"clean": 0, "pinned": 0, "tampered": 1, "bad-schema": 2,
+			"hybrid-clean": 0, "hybrid-tampered": 1,
+		}[name]
 		if actual != expected {
 			t.Fatalf("%s exit=%d want=%d output=%s", name, actual, expected, stdout.String())
 		}
@@ -195,6 +247,8 @@ func TestPythonCoreInterop(t *testing.T) {
 	assertExit("pinned", filepath.Join(temporary, "clean.ixproof"), "--pubkey", filepath.Join(temporary, "trusted.pem"))
 	tamperedOutput := assertExit("tampered", filepath.Join(temporary, "tampered.ixproof"))
 	schemaOutput := assertExit("bad-schema", filepath.Join(temporary, "bad-schema.ixproof"))
+	hybridOutput := assertExit("hybrid-clean", filepath.Join(temporary, "hybrid-clean.ixproof"))
+	hybridTamperedOutput := assertExit("hybrid-tampered", filepath.Join(temporary, "hybrid-tampered.ixproof"))
 
 	vectorData, err := os.ReadFile(filepath.Join(temporary, "jcs-vectors.json"))
 	if err != nil {
@@ -218,8 +272,10 @@ func TestPythonCoreInterop(t *testing.T) {
 			}
 		})
 	}
-	t.Logf("Python interop clean=0 pinned=0 mutated-byte=1 bad-schema=2; %d JCS vectors byte-exact", len(vectors))
+	t.Logf("Python interop clean=0 pinned=0 mutated-byte=1 bad-schema=2 hybrid-clean=0 hybrid-tampered=1; %d JCS vectors byte-exact", len(vectors))
 	t.Logf("clean: %s", cleanOutput)
 	t.Logf("tampered: %s", tamperedOutput)
 	t.Logf("schema: %s", schemaOutput)
+	t.Logf("hybrid: %s", hybridOutput)
+	t.Logf("hybrid tampered: %s", hybridTamperedOutput)
 }

@@ -178,6 +178,10 @@ func parseBundle(members map[string][]byte) (*parsedBundle, error) {
 		return nil, fmt.Errorf("policy.txt must be valid UTF-8")
 	}
 	hybrid := parsed.certificate.Algorithm == schema.HybridAlgorithm
+	checkpointHybrid := parsed.checkpoint.SealKind == schema.HybridSealKind
+	if checkpointHybrid != hybrid || (!hybrid && parsed.checkpoint.SealKind == schema.HybridSealKind) {
+		return nil, fmt.Errorf("checkpoint seal_kind disagrees with the certificate algorithm")
+	}
 	if (parsed.manifest.MLDSA65Signature != "") != hybrid || (parsed.checkpoint.MLDSA65Signature != "") != hybrid {
 		return nil, fmt.Errorf("hybrid seal fields disagree with the certificate algorithm")
 	}

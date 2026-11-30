@@ -10,6 +10,9 @@ const (
 	Ed25519Algorithm = "Ed25519"
 	// HybridAlgorithm identifies the backward-compatible two-signature seal extension.
 	HybridAlgorithm = "ML-DSA-65+Ed25519"
+	// Checkpoint seal kinds mirror migration 0005 in the private Python core.
+	Ed25519SealKind = "ed25519"
+	HybridSealKind  = "hybrid-mldsa65"
 	// UPLDisclaimer is embedded in machine output and reserved for future HTML reports.
 	UPLDisclaimer = "Intellox Proof provides technical evidence, not legal advice, and does not create an attorney-client relationship. Consult a qualified attorney licensed in your jurisdiction."
 )
@@ -43,6 +46,7 @@ type Checkpoint struct {
 	KeyID            string `json:"key_id"`
 	AnchorURI        string `json:"anchor_uri"`
 	CreatedAt        string `json:"created_at"`
+	SealKind         string `json:"seal_kind,omitempty"`
 	MLDSA65Signature string `json:"mldsa65_signature,omitempty"`
 }
 

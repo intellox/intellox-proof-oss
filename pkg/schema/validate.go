@@ -88,6 +88,11 @@ func (c Checkpoint) Validate() error {
 	if c.FirstSeq < 1 || c.LastSeq < 1 || c.EventCount < 1 {
 		return fmt.Errorf("checkpoint sequence bounds and event_count must be positive")
 	}
+	switch c.SealKind {
+	case "", Ed25519SealKind, HybridSealKind:
+	default:
+		return fmt.Errorf("unsupported checkpoint seal_kind %q", c.SealKind)
+	}
 	_, _, err := ParseTimestamp(c.CreatedAt)
 	return err
 }

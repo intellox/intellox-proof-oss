@@ -153,6 +153,11 @@ func makeTestBundle(t *testing.T, hybrid bool) testBundle {
 		EventCount: 3, MerkleRoot: root, TipHash: events[2].EntryHash, KeyID: certificate.KeyID,
 		AnchorURI: "file:///not-read/checkpoint.json", CreatedAt: "2026-01-02T03:04:08.123456Z",
 	}
+	if hybrid {
+		checkpoint.SealKind = schema.HybridSealKind
+	} else {
+		checkpoint.SealKind = schema.Ed25519SealKind
+	}
 	checkpointMessage, err := CheckpointSigningBytes(checkpoint)
 	if err != nil {
 		t.Fatal(err)
