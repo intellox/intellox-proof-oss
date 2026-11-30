@@ -101,8 +101,10 @@ The SBOM generator is the maintained `cyclonedx-gomod` command around the
 to **v1.12.0** with Go's native `tool` directive in `go.mod`; `go run` resolves
 that version without a floating `@latest`. A native tool directive is used
 instead of a `tools.go` import, and no shipped package imports the generator,
-so it cannot be linked into release binaries. Serial numbers and timestamps are
-omitted to make `sbom.json` stable.
+so it cannot be linked into release binaries. Generation uses a temporary
+source copy of the module without `.git`, plus short PackageURLs and no
+serial number or timestamp. This keeps `sbom.json` stable across commit hashes
+and build-host GOOS/GOARCH values while preserving the complete module graph.
 
 ## Four hard guarantees
 

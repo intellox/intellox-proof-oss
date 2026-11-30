@@ -36,9 +36,18 @@ checksums: release
 	done > SHA256SUMS
 
 # cyclonedx-gomod is pinned by go.mod's tool directive. It is not imported by
-# any shipped package; -noserial and -notimestamp keep the SBOM reproducible.
+# any shipped package. A temporary source copy without .git avoids self-
+# referential versions; short PackageURLs and no serial/timestamp keep output
+# stable across commits and build hosts.
 sbom:
-	$(GO_CMD) run $(SBOM_TOOL) mod -json -output-version 1.5 -noserial -notimestamp -output sbom.json .
+	@set -eu; \
+	directory="$$(mktemp -d /tmp/intellox-sbom.XXXXXX)"; \
+	trap 'rm -rf "$$directory"' EXIT HUP INT TERM; \
+	tar -cf - --exclude='./.git' --exclude='./bin' --exclude='./sbom.json' . | \
+		tar -xf - -C "$$directory"; \
+	cd "$$directory"; \
+	$(GO_CMD) run $(SBOM_TOOL) mod -json -output-version 1.5 -short-purls \
+		-noserial -notimestamp -output "$(CURDIR)/sbom.json" .
 
 fmt-check:
 	@files="$$(find . -name '*.go' -not -path './.git/*' -not -path './bin/*' -print)"; \
