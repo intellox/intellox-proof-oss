@@ -7,6 +7,7 @@ GO_CMD = $(GO_ENV) $(GO)
 RELEASE_TARGETS := darwin-amd64 darwin-arm64 linux-amd64 linux-arm64 windows-amd64
 RELEASE_PROGRAMS := intellox-probe intellox-verify
 SBOM_TOOL := github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod
+SBOM_VERSION := v$(shell cat VERSION)
 
 all: check build
 
@@ -36,9 +37,9 @@ checksums: release
 	done > SHA256SUMS
 
 # cyclonedx-gomod is pinned by go.mod's tool directive. It is not imported by
-# any shipped package. A temporary source copy without .git avoids self-
-# referential versions; short PackageURLs and no serial/timestamp keep output
-# stable across commits and build hosts.
+# any shipped package. An isolated Git tag supplies the main-module version
+# without host revisions or pseudo-versions; v1.12.0 has no mod version flag.
+# Generator executable hashes are host-specific and are not module hashes.
 sbom:
 	@set -eu; \
 	directory="$$(mktemp -d /tmp/intellox-sbom.XXXXXX)"; \
@@ -46,8 +47,15 @@ sbom:
 	tar -cf - --exclude='./.git' --exclude='./bin' --exclude='./sbom.json' . | \
 		tar -xf - -C "$$directory"; \
 	cd "$$directory"; \
+	git init --quiet; \
+	git add --all; \
+	GIT_AUTHOR_DATE=2000-01-01T00:00:00Z GIT_COMMITTER_DATE=2000-01-01T00:00:00Z \
+		git -c core.hooksPath=/dev/null -c user.name='SBOM Generator' \
+		-c user.email='sbom@localhost' commit --quiet --no-gpg-sign -m 'SBOM source'; \
+	git tag "$(SBOM_VERSION)"; \
 	$(GO_CMD) run $(SBOM_TOOL) mod -json -output-version 1.5 -short-purls \
-		-noserial -notimestamp -output "$(CURDIR)/sbom.json" .
+		-noserial -notimestamp -output "$(CURDIR)/sbom.json" .; \
+	python3 -c 'import json, sys; path = sys.argv[1]; stream = open(path, encoding="utf-8"); document = json.load(stream); stream.close(); [tool.pop("hashes", None) for tool in document.get("metadata", {}).get("tools", [])]; stream = open(path, "w", encoding="utf-8"); json.dump(document, stream, ensure_ascii=False, indent=2); stream.write("\n"); stream.close()' "$(CURDIR)/sbom.json"
 
 fmt-check:
 	@files="$$(find . -name '*.go' -not -path './.git/*' -not -path './bin/*' -print)"; \

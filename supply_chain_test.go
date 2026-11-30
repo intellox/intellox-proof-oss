@@ -190,6 +190,15 @@ func TestSBOMValid(t *testing.T) {
 	if document.Version != 1 {
 		t.Fatalf("version = %d, want 1", document.Version)
 	}
+	var metadata struct {
+		Component cycloneDXComponent `json:"component"`
+	}
+	if err := json.Unmarshal(document.Metadata, &metadata); err != nil {
+		t.Fatalf("decode SBOM metadata: %v", err)
+	}
+	if metadata.Component.Version != "v0.1.0" {
+		t.Fatalf("main component version = %q, want v0.1.0", metadata.Component.Version)
+	}
 	components := make(map[string]string, len(document.Components))
 	for _, component := range document.Components {
 		if component.Name == "" || component.Version == "" {

@@ -9,28 +9,6 @@
         "vendor": "CycloneDX",
         "name": "cyclonedx-gomod",
         "version": "v1.12.0",
-        "hashes": [
-          {
-            "alg": "MD5",
-            "content": "95ae7c5a6093ce6256d34faf37a44fd8"
-          },
-          {
-            "alg": "SHA-1",
-            "content": "75e823dbd4e13e29cc65f6d138d28e155d342af8"
-          },
-          {
-            "alg": "SHA-256",
-            "content": "b983fdaa024b0bb51a6996cd9640a20a5afc9bddeddb125ec4f02221f281c16b"
-          },
-          {
-            "alg": "SHA-384",
-            "content": "0f3d05a8d007d09bc0e13f5c3f70c185673fd07c13df72e2abdad173ae30a1406ea1da69d4515447d42509ef4c007d07"
-          },
-          {
-            "alg": "SHA-512",
-            "content": "198e4b70c652fc4192b1b1c998567675e5da767b86aed6e0652221b0bbdd24b14973d3d03c778f19f61f138644299de6bc7a13814974d9a1c7049e31b368ac17"
-          }
-        ],
         "externalReferences": [
           {
             "url": "https://github.com/CycloneDX/cyclonedx-gomod",
@@ -44,10 +22,11 @@
       }
     ],
     "component": {
-      "bom-ref": "pkg:golang/github.com/intellox-ai/intellox-proof-oss?type=module",
+      "bom-ref": "pkg:golang/github.com/intellox-ai/intellox-proof-oss@v0.1.0?type=module",
       "type": "application",
       "name": "github.com/intellox-ai/intellox-proof-oss",
-      "purl": "pkg:golang/github.com/intellox-ai/intellox-proof-oss",
+      "version": "v0.1.0",
+      "purl": "pkg:golang/github.com/intellox-ai/intellox-proof-oss@v0.1.0",
       "externalReferences": [
         {
           "url": "https://github.com/intellox-ai/intellox-proof-oss",
@@ -1048,7 +1027,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:golang/github.com/intellox-ai/intellox-proof-oss?type=module",
+      "ref": "pkg:golang/github.com/intellox-ai/intellox-proof-oss@v0.1.0?type=module",
       "dependsOn": [
         "pkg:golang/github.com/jackc/pgx/v5@v5.13.0?type=module",
         "pkg:golang/github.com/klauspost/compress@v1.18.2?type=module",
