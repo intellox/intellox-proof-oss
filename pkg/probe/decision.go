@@ -58,22 +58,37 @@ func executeDecision(options decisionOptions) (int, error) {
 		if regime.medicalOnly {
 			denominator = audit.medicalRecords
 		}
-		metric := coverageMetric(audit.regimes[regime.id], regime.fields, denominator)
-		severity := "PASS"
-		if denominator == 0 && regime.medicalOnly {
-			metric = "applicable_records=0; coverage=not_applicable; " + metric
-		} else if !completeCoverage(audit.regimes[regime.id], regime.fields, denominator) {
-			severity = regime.missingRisk
+		groups := regime.groups
+		if len(groups) == 0 {
+			groups = []regimeFieldGroup{{fields: regime.fields, citations: regime.citations}}
 		}
-		remediation := "Populate the required field-presence telemetry on every applicable record. Regime status: " + regime.status + "."
-		if regime.id == "nydfs-cl7-2024" {
-			remediation += " This is a supervisory-guidance expectation, not a statutory duty."
+		for _, group := range groups {
+			metric := coverageMetric(audit.regimes[regime.id], group.fields, denominator)
+			severity := "PASS"
+			if denominator == 0 && regime.medicalOnly {
+				metric = "applicable_records=0; coverage=not_applicable; " + metric
+			} else if !completeCoverage(audit.regimes[regime.id], group.fields, denominator) {
+				severity = regime.missingRisk
+			}
+			remediation := group.remediation
+			if remediation == "" {
+				remediation = "Populate the required field-presence telemetry on every applicable record."
+			}
+			remediation += " Regime status: " + regime.status + "."
+			if regime.id == "nydfs-cl7-2024" {
+				remediation += " This is a supervisory-guidance expectation, not a statutory duty."
+			}
+			if regime.id == "co-hb26-1139" {
+				remediation += " Prepare clinician-gate telemetry before the future effective date; this check does not assert a current statutory violation."
+			}
+			findingID := "decision.regime." + regime.id
+			if group.id != "" {
+				findingID += "." + group.id
+				metric = "field_group=" + group.id + "; " + metric
+			}
+			card.add(findingID, "decision.regime", severity,
+				fmt.Sprintf("regime_id=%s; applicable_records=%d; %s", regime.id, denominator, metric), remediation, group.citations...)
 		}
-		if regime.id == "co-hb26-1139" {
-			remediation += " Prepare clinician-gate telemetry before the future effective date; this check does not assert a current statutory violation."
-		}
-		card.add("decision.regime."+regime.id, "decision.regime", severity,
-			fmt.Sprintf("regime_id=%s; applicable_records=%d; %s", regime.id, denominator, metric), remediation, regime.citations...)
 	}
 	if endpoint != nil {
 		rolloutBudget := time.Duration(5*len(endpoint.fixtures)+1) * options.common.timeout()

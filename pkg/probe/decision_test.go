@@ -95,6 +95,56 @@ func TestDecisionCompleteLogsExitZero(t *testing.T) {
 	}
 }
 
+func TestEUCCDAnnexV2ParagraphPins(t *testing.T) {
+	logs := writeDecisionRecords(t, []map[string]any{completeRecord("nydfs-cl7-2024")})
+	output := filepath.Join(t.TempDir(), "out")
+	var stdout bytes.Buffer
+	if code := Run([]string{"decision", "--logs", logs, "--regime", "eu-ccd2", "--out-dir", output, "--format", "json"}, &stdout); code != ExitCritical {
+		t.Fatalf("incomplete EU decision exit %d, want 2: %s", code, stdout.String())
+	}
+	card, err := loadScorecard(filepath.Join(output, "scorecard.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := map[string][]string{
+		"decision.regime.eu-ccd-2023-2225.recourse_rejection": {citationEUCCD18_8, citationEUCCD18_9},
+		"decision.regime.eu-ccd-2023-2225.prohibited_inputs":  {citationEUCCD18_3},
+		"decision.regime.eu-ccd-2023-2225.database_inputs":    {citationEUCCD18_3, citationEUCCD19_5},
+		"decision.regime.eu-ccd-2023-2225.personalised_offer": {citationEUCCD13},
+		"decision.regime.eu-ccd-2023-2225.personalised_pricing": {
+			citationEUCCD10_5m, citationEUCCD11_4h,
+		},
+	}
+	for id, citations := range expected {
+		var found *Finding
+		for index := range card.Findings {
+			if card.Findings[index].ID == id {
+				found = &card.Findings[index]
+				break
+			}
+		}
+		if found == nil {
+			t.Errorf("missing EU finding %s", id)
+			continue
+		}
+		if strings.Join(found.StatuteRefs, "|") != strings.Join(citations, "|") {
+			t.Errorf("%s refs = %v, want %v", id, found.StatuteRefs, citations)
+		}
+		if !strings.Contains(found.RemediationSummary, "paragraph-level pins verified (annex v2)") {
+			t.Errorf("%s does not expose annex-v2 verification status", id)
+		}
+	}
+	for _, finding := range card.Findings {
+		if finding.ID == "decision.regime.eu-ccd-2023-2225.personalised_pricing" {
+			for _, ref := range finding.StatuteRefs {
+				if ref == citationEUCCD13 {
+					t.Fatal("Art. 13 was used as a personalised-pricing citation")
+				}
+			}
+		}
+	}
+}
+
 func TestVarianceFiveTempZeroRolloutsAndNoRawPersistence(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {

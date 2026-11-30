@@ -139,9 +139,21 @@ into evidence. Healthcare clinician fields are measured only on records marked
 - `ca-sb1120`
 - `co-hb26-1139`
 
-Only annex-approved citations are emitted:
+Only annex-v2-approved citations are emitted. The EU regime is split into
+paragraph-specific findings so citations cannot bleed across requirements:
 
-- Directive (EU) 2023/2225, Art. 18(8)-(9), for creditworthiness assessment;
+- `recourse_rejection`: Directive (EU) 2023/2225, Art. 18(8) and Art. 18(9);
+- `prohibited_inputs`: Art. 18(3) for special-category and social-network input
+  guardrails;
+- `database_inputs`: Art. 18(3) with companion Art. 19(5) for database-sourced data;
+- `personalised_offer`: Art. 13 for notice that a personalised offer uses
+  automated processing, explicitly not a pricing flag; and
+- `personalised_pricing`: Art. 10(5)(m) (SECCI) and Art. 11(4)(h) (ECCI for
+  covered agreements), never Art. 13 alone.
+
+The EU findings render their paragraph-level pins as verified by annex v2 and
+retain the in-force-via-transposition status. Other binding citations are:
+
 - Colorado HB 26-1139, **effective 2027-01-01 (not yet in force)**;
 - California SB 1120, in force; and
 - NYDFS Insurance Circular Letter No. 7 (2024), explicitly identified as
