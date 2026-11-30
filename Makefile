@@ -6,6 +6,7 @@ build:
 	mkdir -p bin
 	CGO_ENABLED=0 go build -trimpath -o bin/intellox-verify ./cmd/intellox-verify
 	CGO_ENABLED=0 go build -trimpath -o bin/intellox-probe ./cmd/intellox-probe
+	CGO_ENABLED=0 go build -trimpath -o bin/intellox-seal ./cmd/intellox-seal
 
 test:
 	CGO_ENABLED=0 go test ./...

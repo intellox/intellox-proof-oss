@@ -4,6 +4,7 @@ Offline, deterministic verification tools for Intellox `.ixproof` evidence bundl
 
 - `intellox-verify`: validates strict receipt schemas, RFC 8785/JCS hashes, ledger continuity, Ed25519 signatures, checkpoint Merkle roots, and transparency-tile inclusion proofs. It also accepts the versioned hybrid ML-DSA-65 + Ed25519 seal extension.
 - `intellox-probe`: the flag-compatible, read-only probe skeleton for future `rag`, `decision`, and `report` diagnostics. Its destination guard is implemented; probe bodies currently return structured `not_implemented` diagnostics.
+- `intellox-seal`: the static ML-DSA-65 signing/verification helper used by the private Python core through a narrow JSON stdin/stdout interface. It is not invoked by offline verification.
 
 The canonical receipt and bundle types live in `pkg/schema`; both commands and `pkg/verifier` use those same types.
 
@@ -36,6 +37,17 @@ The command emits one JSON result, including the `disclaimer` field, and returns
 - `0`: `verified`
 - `1`: `tampered` (parseable evidence failed an integrity or authenticity check)
 - `2`: `schema_error` (unsafe archive, malformed JSON, unknown/duplicate fields, or invalid schema)
+
+## Python sealing helper
+
+Build `bin/intellox-seal` with `make build` (or `CGO_ENABLED=0 go build ./cmd/intellox-seal`). It accepts exactly one strict JSON request on stdin and emits one JSON response on stdout:
+
+```sh
+printf '%s' '{"message":"PGJhc2U2NCBtZXNzYWdlPg==","seed":"<32-byte seed as base64>"}' | bin/intellox-seal sign
+printf '%s' '{"message":"PGJhc2U2NCBtZXNzYWdlPg==","public_key":"<raw key as base64>","signature":"<base64>"}' | bin/intellox-seal verify
+```
+
+`sign` returns the raw ML-DSA-65 public key and a deterministic FIPS 204 signature; the same seed reproduces both. `verify` returns `{"valid":true}` or `{"valid":false}`. Requests use standard base64, duplicate/unknown JSON members fail closed, malformed requests exit 2, and no command reads the network or filesystem. The helper adds no dependency beyond the Go standard library.
 
 ## Probe skeleton
 
