@@ -45,6 +45,13 @@ func TestStrictScorecardSchemaAndExitCodes(t *testing.T) {
 	if _, err := loadScorecard(input); err == nil || !strings.Contains(err.Error(), "unknown") {
 		t.Fatalf("unknown member was not rejected: %v", err)
 	}
+	missingCount := bytes.Replace(encoded, []byte(`"medium":0,`), nil, 1)
+	if err := os.WriteFile(input, missingCount, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadScorecard(input); err == nil || !strings.Contains(err.Error(), "missing medium") {
+		t.Fatalf("missing summary count was not rejected: %v", err)
+	}
 }
 
 func TestUPLTamperRejected(t *testing.T) {

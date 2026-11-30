@@ -118,13 +118,62 @@ func readStrictFile(path string, limit int64, destination any) error {
 
 func loadScorecard(path string) (Scorecard, error) {
 	var card Scorecard
-	if err := readStrictFile(path, 16<<20, &card); err != nil {
+	file, err := os.Open(path)
+	if err != nil {
+		return card, fmt.Errorf("open input: %w", err)
+	}
+	defer file.Close()
+	encoded, err := io.ReadAll(io.LimitReader(file, 16<<20+1))
+	if err != nil {
+		return card, fmt.Errorf("read input: %w", err)
+	}
+	var members map[string]any
+	if err := json.Unmarshal(encoded, &members); err != nil {
+		return card, fmt.Errorf("strict JSON decode: %w", err)
+	}
+	if err := validateScorecardMembers(members); err != nil {
 		return card, err
+	}
+	if err := json.Unmarshal(encoded, &card, json.RejectUnknownMembers(true)); err != nil {
+		return card, fmt.Errorf("strict JSON decode: %w", err)
 	}
 	if err := validateScorecard(card); err != nil {
 		return card, err
 	}
 	return card, nil
+}
+
+func validateScorecardMembers(members map[string]any) error {
+	for _, required := range []string{"probe_version", "run_timestamp_utc", "targets_scanned", "summary_counts", "findings", "disclaimer"} {
+		if _, ok := members[required]; !ok {
+			return fmt.Errorf("scorecard is missing required member %s", required)
+		}
+	}
+	summary, ok := members["summary_counts"].(map[string]any)
+	if !ok {
+		return fmt.Errorf("scorecard summary_counts is not an object")
+	}
+	for _, required := range []string{"critical", "high", "medium", "pass"} {
+		if _, ok := summary[required]; !ok {
+			return fmt.Errorf("scorecard summary_counts is missing %s", required)
+		}
+	}
+	findings, ok := members["findings"].([]any)
+	if !ok {
+		return fmt.Errorf("scorecard findings is not an array")
+	}
+	for _, item := range findings {
+		finding, ok := item.(map[string]any)
+		if !ok {
+			return fmt.Errorf("scorecard finding is not an object")
+		}
+		for _, required := range []string{"id", "module", "severity", "statute_refs", "evidence_metric", "remediation_summary"} {
+			if _, ok := finding[required]; !ok {
+				return fmt.Errorf("scorecard finding is missing required member %s", required)
+			}
+		}
+	}
+	return nil
 }
 
 func validateScorecard(card Scorecard) error {

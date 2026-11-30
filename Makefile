@@ -1,4 +1,4 @@
-.PHONY: all build test lint-json vet check clean
+.PHONY: all build test lint-json vet check test-probe-integration clean
 
 all: check build
 
@@ -18,6 +18,9 @@ vet:
 	CGO_ENABLED=0 go vet ./...
 
 check: lint-json vet test
+
+test-probe-integration:
+	CGO_ENABLED=0 go test -tags=integration ./tests -run '^TestProbeDockerIntegration$$' -v -count=1 -timeout=20m
 
 clean:
 	go clean -testcache

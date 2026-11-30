@@ -79,7 +79,13 @@ func probeQdrant(ctx context.Context, config *qdrantConfig, card *Scorecard) err
 			return err
 		}
 		deleted, deletedOK := floatAt(info, "result", "optimizers_config", "deleted_threshold")
+		if !deletedOK {
+			deleted, deletedOK = floatAt(info, "result", "config", "optimizer_config", "deleted_threshold")
+		}
 		vacuum, vacuumOK := floatAt(info, "result", "optimizers_config", "vacuum_min_vector_number")
+		if !vacuumOK {
+			vacuum, vacuumOK = floatAt(info, "result", "config", "optimizer_config", "vacuum_min_vector_number")
+		}
 		points, pointsOK := floatAt(info, "result", "points_count")
 		indexed, indexedOK := floatAt(info, "result", "indexed_vectors_count")
 		if !deletedOK || !vacuumOK || !pointsOK || !indexedOK {
@@ -90,8 +96,11 @@ func probeQdrant(ctx context.Context, config *qdrantConfig, card *Scorecard) err
 			wal = value
 		} else if value, ok := boolAt(info, "result", "wal_status"); ok {
 			wal = fmt.Sprintf("%t", value)
+		} else if value, ok := stringAt(info, "result", "optimizer_status"); ok {
+			wal = value
 		}
-		metric := fmt.Sprintf("collection=%s; deleted_threshold=%.6f; vacuum_min_vector_number=%d; points_count=%d; indexed_vectors_count=%d; wal_status=%s", name, deleted, int64(vacuum), int64(points), int64(indexed), wal)
+		walConfigExposed := valueAt(info, "result", "wal_config") != nil || valueAt(info, "result", "config", "wal_config") != nil
+		metric := fmt.Sprintf("collection=%s; deleted_threshold=%.6f; vacuum_min_vector_number=%d; points_count=%d; indexed_vectors_count=%d; wal_status=%s; wal_config_exposed=%t", name, deleted, int64(vacuum), int64(points), int64(indexed), wal, walConfigExposed)
 		if deleted >= 0.2 || vacuum >= 1000 {
 			card.add("rag.qdrant.compaction."+name, "rag.qdrant", "CRITICAL", metric,
 				"Deleted vectors can remain physically present until optimizer thresholds trip. Lower deleted_threshold below 0.2 and vacuum_min_vector_number below 1000, or establish a verified external forced-compaction trigger; confirm segments no longer retain deleted vectors.")

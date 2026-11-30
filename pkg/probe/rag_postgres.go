@@ -12,10 +12,9 @@ import (
 )
 
 type postgresConfig struct {
-	connection  *pgx.ConnConfig
-	schema      string
-	target      string
-	allowPublic bool
+	connection *pgx.ConnConfig
+	schema     string
+	target     string
 }
 
 func preparePostgres(options ragOptions) (*postgresConfig, error) {
@@ -46,7 +45,7 @@ func preparePostgres(options ragOptions) (*postgresConfig, error) {
 		return guardedDial(ctx, network, address, options.common.allowPublic)
 	}
 	target := "postgres://" + net.JoinHostPort(connection.Host, strconv.FormatUint(uint64(connection.Port), 10))
-	return &postgresConfig{connection: connection, schema: options.pgSchema, target: targetName("pgvector", target, options.common.redactHosts), allowPublic: options.common.allowPublic}, nil
+	return &postgresConfig{connection: connection, schema: options.pgSchema, target: targetName("pgvector", target, options.common.redactHosts)}, nil
 }
 
 type postgresTableStats struct {

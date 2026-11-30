@@ -9,7 +9,6 @@ import (
 	"net"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/milvus-io/milvus-proto/go-api/v2/commonpb"
 	"github.com/milvus-io/milvus-proto/go-api/v2/milvuspb"
@@ -21,11 +20,11 @@ import (
 
 type milvusConfig struct {
 	address     string
+	serverName  string
 	secure      bool
 	token       string
 	target      string
 	allowPublic bool
-	timeout     time.Duration
 }
 
 func prepareMilvus(options ragOptions) (*milvusConfig, error) {
@@ -45,13 +44,13 @@ func prepareMilvus(options ragOptions) (*milvusConfig, error) {
 		return nil, err
 	}
 	secure := parsed.Scheme == "https" || parsed.Scheme == "grpcs"
-	return &milvusConfig{address: address, secure: secure, token: token, target: targetName("milvus", "milvus://"+address, options.common.redactHosts), allowPublic: options.common.allowPublic, timeout: options.common.timeout()}, nil
+	return &milvusConfig{address: address, serverName: parsed.Hostname(), secure: secure, token: token, target: targetName("milvus", "milvus://"+address, options.common.redactHosts), allowPublic: options.common.allowPublic}, nil
 }
 
 func probeMilvus(ctx context.Context, config *milvusConfig, card *Scorecard) error {
 	transport := insecure.NewCredentials()
 	if config.secure {
-		transport = credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12, ServerName: strings.Split(config.address, ":")[0]})
+		transport = credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12, ServerName: config.serverName})
 	}
 	connection, err := grpc.DialContext(ctx, config.address,
 		grpc.WithTransportCredentials(transport), grpc.WithBlock(),

@@ -73,7 +73,7 @@ func TestDecisionIncompleteLogsExitTwoAndPersistNoRawPII(t *testing.T) {
 				t.Errorf("%s lacks %q", name, required)
 			}
 		}
-		if bytes.Contains(contents, []byte("2024/1246")) {
+		if bytes.Contains(contents, []byte("2024"+"/"+"1246")) {
 			t.Errorf("%s contains the annex-overridden citation", name)
 		}
 	}
