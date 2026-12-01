@@ -1,0 +1,137 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  CGO_ENABLED: "0"
+  GOFLAGS: "-buildvcs=false"
+
+jobs:
+  release:
+    name: Test, build, and publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Read pinned Go toolchain
+        id: toolchain
+        shell: bash
+        run: |
+          version="$(awk '$1 == "toolchain" && $2 ~ /^go[0-9]/ { sub(/^go/, "", $2); print $2 }' go.mod)"
+          if [ -z "$version" ]; then
+            echo "go.mod toolchain directive is missing" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go from go.mod toolchain
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.toolchain.outputs.version }}
+          cache: true
+
+      - name: Check gofmt diff
+        run: make fmt-check
+
+      - name: Check banned JSON imports
+        run: make lint-json
+
+      - name: Run go vet
+        run: make vet
+
+      - name: Run unit tests
+        run: make test
+
+      - name: Build all release platforms
+        run: make release
+
+      - name: Generate and verify binary SHA-256 checksums
+        run: |
+          make checksums
+          sha256sum -c SHA256SUMS
+
+      - name: Generate SBOM and verify byte stability
+        run: |
+          make sbom
+          cp sbom.json /tmp/intellox-sbom-first.json
+          first_digest="$(sha256sum sbom.json | awk '{ print $1 }')"
+          make sbom
+          cmp /tmp/intellox-sbom-first.json sbom.json
+          second_digest="$(sha256sum sbom.json | awk '{ print $1 }')"
+          test "$first_digest" = "$second_digest"
+          git diff --exit-code -- sbom.json SHA256SUMS
+
+      - name: Package platform archives and release checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$GITHUB_REF_NAME"
+          staging="$(mktemp -d)"
+          trap 'rm -rf "$staging"' EXIT
+          mkdir -p release
+          for target in darwin-amd64 darwin-arm64 linux-amd64 linux-arm64 windows-amd64; do
+            bundle="intellox-proof-oss-${version}-${target}"
+            mkdir -p "$staging/$bundle"
+            cp "bin/dist/$target/"* "$staging/$bundle/"
+            cp LICENSE NOTICE README.md "$staging/$bundle/"
+            tar --sort=name --owner=0 --group=0 --numeric-owner \
+              --mtime='@0' -C "$staging" -czf "release/$bundle.tar.gz" "$bundle"
+          done
+          cp sbom.json release/sbom.json
+          (
+            cd release
+            sha256sum intellox-proof-oss-*.tar.gz sbom.json | \
+              LC_ALL=C sort -k2,2 > SHA256SUMS
+          )
+
+      # A fixed release tag avoids the floating major-version channel. Release
+      # creation stays in CI and uses only this workflow's contents:write token.
+      - name: Create GitHub Release and upload assets
+        uses: softprops/action-gh-release@v2.6.2
+        with:
+          name: intellox-proof-oss ${{ github.ref_name }}
+          body: |
+            Offline, deterministic evidence-bundle verification and guarded, read-only staging diagnostics.
+
+            ## Tools
+
+            - **intellox-verify** validates strict receipt schemas, RFC 8785/JCS hashes, ledger continuity, Ed25519 signatures, checkpoint Merkle roots, transparency-tile inclusion proofs, and hybrid ML-DSA-65 + Ed25519 seals without network access.
+            - **intellox-probe** runs guarded, read-only `rag` and `decision` diagnostics and renders deterministic, self-contained JSON/HTML scorecards with `report`; it has no telemetry or update checks.
+            - **intellox-seal** is the strict-JSON ML-DSA-65 signing/verification helper used by the private Python core. Build it from this source tag with `make build`; the platform archives contain the two release programs, verify and probe.
+
+            Each platform archive contains both release binaries, `LICENSE`, `NOTICE`, and `README.md`. `sbom.json` is the deterministic CycloneDX 1.5 software bill of materials.
+
+            ## Verify downloads
+
+            Download the desired archive and `SHA256SUMS` into the same directory. On Linux, select that archive's checksum entry and verify it with:
+
+            ```sh
+            archive=intellox-proof-oss-${{ github.ref_name }}-linux-amd64.tar.gz
+            grep " $archive\$" SHA256SUMS | sha256sum -c -
+            ```
+
+            On macOS, use `shasum` instead:
+
+            ```sh
+            archive=intellox-proof-oss-${{ github.ref_name }}-darwin-arm64.tar.gz
+            grep " $archive\$" SHA256SUMS | shasum -a 256 -c -
+            ```
+
+            After downloading all release assets into one directory, `sha256sum -c SHA256SUMS` verifies every archive and `sbom.json` together.
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+          files: |
+            release/*.tar.gz
+            release/SHA256SUMS
+            release/sbom.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
