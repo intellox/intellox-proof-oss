@@ -1,8 +1,16 @@
 # Intellox Proof OSS
 
 Offline, deterministic verification and read-only staging diagnostics for
-Intellox Proof evidence bundles. This single Go module provides three static
-command-line tools:
+Intellox Proof evidence bundles. Install one command, **`ix`**, and run it
+from any directory:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/intellox/intellox-proof-oss/main/scripts/install.sh | sh
+ix verify ~/Downloads/receipt.ixproof
+```
+
+The same Go module provides three static command-line tools, all reachable
+through `ix` (`ix verify`, `ix probe`, `ix seal`):
 
 - **`intellox-verify`** validates strict receipt schemas, RFC 8785/JCS hashes,
   ledger continuity, Ed25519 signatures, checkpoint Merkle roots, and
@@ -18,27 +26,49 @@ command-line tools:
 The canonical receipt and bundle types live in `pkg/schema`; the commands and
 `pkg/verifier` use those same types.
 
+## Install
+
+Prebuilt binaries for macOS and Linux (darwin-amd64, darwin-arm64, linux-amd64,
+linux-arm64):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/intellox/intellox-proof-oss/main/scripts/install.sh | sh
+```
+
+The installer downloads the release archive matching your OS and architecture,
+verifies it against the release `SHA256SUMS`, installs `ix`, `intellox-verify`
+and `intellox-probe` into `/usr/local/bin` (or `~/.local/bin` when that is not
+writable), and adds the directory to your shell `PATH` when needed. Override
+with `IX_VERSION=v0.1.0`, `IX_PREFIX=/some/bin`, or `IX_BASE_URL=...`; see
+`scripts/install.sh`.
+
 ## Quickstart
 
 Go **1.27.4** is pinned by the `toolchain` directive and all Make targets.
 
 ```sh
-make build       # bin/intellox-{verify,probe,seal}
+make build       # bin/{ix,intellox-verify,intellox-probe,intellox-seal}
 make check       # formatting, JSON import guard, vet, and unit tests
 ```
 
-Verify a bundle, optionally pinning a trusted Ed25519 SubjectPublicKeyInfo PEM:
+Verify a bundle from any directory, optionally pinning a trusted Ed25519
+SubjectPublicKeyInfo PEM:
 
 ```sh
-bin/intellox-verify evidence.ixproof
-bin/intellox-verify --pubkey trusted-ed25519.pem evidence.ixproof
+ix verify evidence.ixproof
+ix verify --pubkey trusted-ed25519.pem evidence.ixproof
+ix verify --json evidence.ixproof | jq .status
 ```
+
+On an interactive terminal `ix verify` prints a short plain-language summary
+(see **[docs/ix-cli.md](docs/ix-cli.md)**). Pipes, redirects and `--json` always
+emit the full JSON document, so existing scripts are unaffected.
 
 Run synthetic decision diagnostics, then render the scorecard offline:
 
 ```sh
-bin/intellox-probe decision --logs ./synthetic-decisions.jsonl --regime all
-bin/intellox-probe report --input ./probe-out/scorecard.json --out-dir ./rendered
+ix probe decision --logs ./synthetic-decisions.jsonl --regime all
+ix probe report --input ./probe-out/scorecard.json --out-dir ./rendered
 ```
 
 For RAG staging diagnostics, provide target endpoints and credentials through
@@ -74,7 +104,9 @@ The helper performs no network or filesystem reads.
 
 ## Exit codes
 
-| Code | `intellox-verify` | `intellox-probe` | `intellox-seal` |
+`ix` returns the exit code of the subcommand it runs (`ix version` and `ix help` return 0; an unknown command returns 2).
+
+| Code | `ix verify` / `intellox-verify` | `intellox-probe` | `intellox-seal` |
 | --- | --- | --- | --- |
 | **0** | `verified` | Completed with zero CRITICAL findings (other severities may remain) | Request completed, including a well-formed `valid:false` result |
 | **1** | `tampered`: parseable evidence failed integrity or authenticity checks | Configuration, guard, input-schema, target, or runtime error | Not used |
@@ -85,7 +117,7 @@ The helper performs no network or filesystem reads.
 ## Reproducible release artifacts
 
 ```sh
-make release     # bin/dist/<platform>/ binaries for verify and probe
+make release     # bin/dist/<platform>/ binaries for verify, probe and ix
 make checksums   # release binaries plus sorted, SHA-256 SHA256SUMS
 make sbom        # deterministic CycloneDX 1.5 sbom.json
 ```

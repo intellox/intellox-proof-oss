@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package seal
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 func invoke(t *testing.T, operation, request string) (int, []byte) {
 	t.Helper()
 	var output bytes.Buffer
-	code := run([]string{operation}, strings.NewReader(request), &output)
+	code := Run([]string{operation}, strings.NewReader(request), &output)
 	return code, output.Bytes()
 }
 

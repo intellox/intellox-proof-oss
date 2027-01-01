@@ -5,17 +5,20 @@ TOOLCHAIN := go1.27.4
 GO_ENV = env -u GOFIPS140 CGO_ENABLED=0 GOTOOLCHAIN=$(TOOLCHAIN) GOFLAGS=-buildvcs=false
 GO_CMD = $(GO_ENV) $(GO)
 RELEASE_TARGETS := darwin-amd64 darwin-arm64 linux-amd64 linux-arm64 windows-amd64
-RELEASE_PROGRAMS := intellox-probe intellox-verify
+RELEASE_PROGRAMS := intellox-probe intellox-verify ix
 SBOM_TOOL := github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod
 SBOM_VERSION := v$(shell cat VERSION)
+VERSION ?= $(shell cat VERSION)
+LDFLAGS := -X github.com/intellox-ai/intellox-proof-oss/internal/buildinfo.Version=$(VERSION)
 
 all: check build
 
 build:
 	mkdir -p bin
-	$(GO_CMD) build -trimpath -o bin/intellox-verify ./cmd/intellox-verify
-	$(GO_CMD) build -trimpath -o bin/intellox-probe ./cmd/intellox-probe
-	$(GO_CMD) build -trimpath -o bin/intellox-seal ./cmd/intellox-seal
+	$(GO_CMD) build -trimpath -ldflags "$(LDFLAGS)" -o bin/ix ./cmd/ix
+	$(GO_CMD) build -trimpath -ldflags "$(LDFLAGS)" -o bin/intellox-verify ./cmd/intellox-verify
+	$(GO_CMD) build -trimpath -ldflags "$(LDFLAGS)" -o bin/intellox-probe ./cmd/intellox-probe
+	$(GO_CMD) build -trimpath -ldflags "$(LDFLAGS)" -o bin/intellox-seal ./cmd/intellox-seal
 
 release:
 	@set -eu; \
@@ -27,6 +30,7 @@ release:
 			suffix=""; \
 			case "$$target" in windows-*) suffix=".exe" ;; esac; \
 			$(GO_ENV) GOOS="$$os" GOARCH="$$arch" $(GO) build -trimpath \
+				-ldflags "$(LDFLAGS)" \
 				-o "bin/dist/$$target/$$program$$suffix" "./cmd/$$program"; \
 		done; \
 	done
