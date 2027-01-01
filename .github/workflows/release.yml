@@ -86,9 +86,10 @@ jobs:
               --mtime='@0' -C "$staging" -czf "release/$bundle.tar.gz" "$bundle"
           done
           cp sbom.json release/sbom.json
+          cp scripts/install.sh release/install.sh
           (
             cd release
-            sha256sum intellox-proof-oss-*.tar.gz sbom.json | \
+            sha256sum intellox-proof-oss-*.tar.gz sbom.json install.sh | \
               LC_ALL=C sort -k2,2 > SHA256SUMS
           )
 
@@ -103,11 +104,20 @@ jobs:
 
             ## Tools
 
+            - **ix** is the single command line entry point (`ix verify`, `ix probe`, `ix seal`, `ix version`). It runs from any directory, installs via `install.sh`, and prints a plain-language verification summary on a terminal while keeping JSON for pipes, redirects and `--json`.
             - **intellox-verify** validates strict receipt schemas, RFC 8785/JCS hashes, ledger continuity, Ed25519 signatures, checkpoint Merkle roots, transparency-tile inclusion proofs, and hybrid ML-DSA-65 + Ed25519 seals without network access.
             - **intellox-probe** runs guarded, read-only `rag` and `decision` diagnostics and renders deterministic, self-contained JSON/HTML scorecards with `report`; it has no telemetry or update checks.
-            - **intellox-seal** is the strict-JSON ML-DSA-65 signing/verification helper used by the private Python core. Build it from this source tag with `make build`; the platform archives contain the two release programs, verify and probe.
+            - **intellox-seal** is the strict-JSON ML-DSA-65 signing/verification helper used by the private Python core. Build it from this source tag with `make build`; the platform archives contain the release programs `ix`, `intellox-verify` and `intellox-probe`.
 
-            Each platform archive contains both release binaries, `LICENSE`, `NOTICE`, and `README.md`. `sbom.json` is the deterministic CycloneDX 1.5 software bill of materials.
+            Each platform archive contains the release binaries, `LICENSE`, `NOTICE`, and `README.md`. `sbom.json` is the deterministic CycloneDX 1.5 software bill of materials. `install.sh` is attached to this release and verifies each download against `SHA256SUMS`.
+
+            ## Install
+
+            ```sh
+            curl -fsSL https://github.com/intellox/intellox-proof-oss/releases/download/${{ github.ref_name }}/install.sh | sh
+            ```
+
+            Then run `ix verify /path/to/receipt.ixproof` from any directory.
 
             ## Verify downloads
 
@@ -133,5 +143,6 @@ jobs:
             release/*.tar.gz
             release/SHA256SUMS
             release/sbom.json
+            release/install.sh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -42,7 +42,7 @@ func TestReleaseDeterminism(t *testing.T) {
 			if !available[target] {
 				t.Skipf("Go cross-toolchain does not support %s/%s", target.goos, target.goarch)
 			}
-			for _, program := range []string{"intellox-verify", "intellox-probe"} {
+			for _, program := range []string{"intellox-verify", "intellox-probe", "ix"} {
 				t.Run(program, func(t *testing.T) {
 					directory := t.TempDir()
 					suffix := ""
