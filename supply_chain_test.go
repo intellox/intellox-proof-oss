@@ -196,8 +196,13 @@ func TestSBOMValid(t *testing.T) {
 	if err := json.Unmarshal(document.Metadata, &metadata); err != nil {
 		t.Fatalf("decode SBOM metadata: %v", err)
 	}
-	if metadata.Component.Version != "v0.1.0" {
-		t.Fatalf("main component version = %q, want v0.1.0", metadata.Component.Version)
+	versionBytes, err := os.ReadFile("VERSION")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectedVersion := "v" + strings.TrimSpace(string(versionBytes))
+	if metadata.Component.Version != expectedVersion {
+		t.Fatalf("main component version = %q, want %q", metadata.Component.Version, expectedVersion)
 	}
 	components := make(map[string]string, len(document.Components))
 	for _, component := range document.Components {
