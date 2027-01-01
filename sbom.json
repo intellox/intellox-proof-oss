@@ -22,11 +22,11 @@
       }
     ],
     "component": {
-      "bom-ref": "pkg:golang/github.com/intellox-ai/intellox-proof-oss@v0.1.0?type=module",
+      "bom-ref": "pkg:golang/github.com/intellox-ai/intellox-proof-oss@v0.1.1?type=module",
       "type": "application",
       "name": "github.com/intellox-ai/intellox-proof-oss",
-      "version": "v0.1.0",
-      "purl": "pkg:golang/github.com/intellox-ai/intellox-proof-oss@v0.1.0",
+      "version": "v0.1.1",
+      "purl": "pkg:golang/github.com/intellox-ai/intellox-proof-oss@v0.1.1",
       "externalReferences": [
         {
           "url": "https://github.com/intellox-ai/intellox-proof-oss",
@@ -1027,7 +1027,7 @@
   ],
   "dependencies": [
     {
-      "ref": "pkg:golang/github.com/intellox-ai/intellox-proof-oss@v0.1.0?type=module",
+      "ref": "pkg:golang/github.com/intellox-ai/intellox-proof-oss@v0.1.1?type=module",
       "dependsOn": [
         "pkg:golang/github.com/jackc/pgx/v5@v5.13.0?type=module",
         "pkg:golang/github.com/klauspost/compress@v1.18.2?type=module",
